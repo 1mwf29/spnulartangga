@@ -1,0 +1,1741 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ular Tangga 3D Pendidikan Pancasila</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    input, textarea, select { user-select: text; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      background: linear-gradient(180deg, #38BDF8 0%, #BAE6FD 58%, #DCFCE7 100%);
+      color: #0F172A;
+    }
+    .font-display { font-family: 'Montserrat', 'Plus Jakarta Sans', sans-serif; letter-spacing: -0.02em; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+      z-index: 1;
+    }
+    #gameCanvas:active { cursor: grabbing; }
+
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 18px 38px -14px rgba(15, 23, 42, 0.28), 0 3px 0 rgba(15, 23, 42, 0.06);
+    }
+
+    .dice-face {
+      width: 64px; height: 64px; border-radius: 16px;
+      background: linear-gradient(145deg, #FFFFFF 0%, #F1F5F9 100%);
+      border: 2.5px solid #E2E8F0;
+      box-shadow: 0 6px 0 #CBD5E1, 0 10px 18px -6px rgba(15,23,42,0.28);
+      display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+      padding: 10px; gap: 3px;
+    }
+    .pip { width: 100%; height: 100%; border-radius: 9999px; background: #0F172A; opacity: 0; }
+    .pip.on { opacity: 1; }
+    .dice-rolling { animation: diceSpin 0.4s ease-in-out infinite; }
+    @keyframes diceSpin {
+      0% { transform: rotate(0deg) scale(1); }
+      25% { transform: rotate(14deg) scale(1.08); }
+      50% { transform: rotate(-14deg) scale(0.95); }
+      75% { transform: rotate(8deg) scale(1.06); }
+      100% { transform: rotate(0deg) scale(1); }
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.35); border-radius: 9999px; }
+  </style>
+</head>
+<body>
+
+  <!-- FULLSCREEN 3D CANVAS -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- TOP HUD -->
+  <header class="fixed top-0 left-0 right-0 z-20 px-3 sm:px-5 pt-2.5 flex items-start justify-between gap-2 pointer-events-none">
+    <div class="flex items-center gap-2 pointer-events-auto min-w-0">
+      <button id="btnHome" type="button" title="Menu Utama"
+              class="w-10 h-10 rounded-2xl glass-panel flex items-center justify-center text-lg active:scale-95 transition shrink-0">
+        🏠
+      </button>
+      <div class="glass-panel rounded-2xl px-3.5 py-1.5 min-w-0">
+        <h1 class="font-display font-black text-sm sm:text-lg text-slate-900 leading-none truncate">
+          Ular Tangga 3D PPKn
+        </h1>
+        <p id="hudSub" class="text-[10px] sm:text-xs font-extrabold text-emerald-700 mt-0.5 truncate">
+          Giliran: Tim Biru
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto shrink-0">
+      <button id="btnBgm" type="button" title="Musik Latar (BGM)"
+              class="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl glass-panel flex items-center justify-center text-base active:scale-95 transition">🎵</button>
+      <button id="btnSfx" type="button" title="Efek Suara (SFX)"
+              class="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl glass-panel flex items-center justify-center text-base active:scale-95 transition">🔊</button>
+      <button id="btnOpenBank" type="button"
+              class="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-2xl glass-panel flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-slate-800 active:scale-95 transition">
+        <span>📦</span><span class="hidden sm:inline">Soal</span>
+      </button>
+      <button id="btnFullscreen" type="button" title="Layar Penuh"
+              class="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl glass-panel flex items-center justify-center text-base active:scale-95 transition">⛶</button>
+    </div>
+  </header>
+
+  <!-- CAMERA QUICK CONTROLS (BOTTOM LEFT) -->
+  <div class="fixed bottom-7 left-3 sm:left-5 z-20 flex flex-col gap-1.5 pointer-events-auto">
+    <div class="glass-panel rounded-2xl p-1 flex flex-col gap-1">
+      <button id="btnZoomIn" type="button" title="Zoom In"
+              class="w-9 h-9 rounded-xl bg-white/90 hover:bg-sky-50 font-black text-slate-800 text-lg flex items-center justify-center active:scale-95 transition">+</button>
+      <button id="btnZoomOut" type="button" title="Zoom Out"
+              class="w-9 h-9 rounded-xl bg-white/90 hover:bg-sky-50 font-black text-slate-800 text-lg flex items-center justify-center active:scale-95 transition">−</button>
+      <button id="btnCamReset" type="button" title="Reset Kamera"
+              class="w-9 h-9 rounded-xl bg-white/90 hover:bg-sky-50 font-black text-slate-700 text-sm flex items-center justify-center active:scale-95 transition">🎥</button>
+    </div>
+    <span class="hidden sm:inline text-[10px] font-bold text-slate-700/80 bg-white/70 backdrop-blur px-2 py-0.5 rounded-full text-center shadow-sm">
+      Geser: Putar • Cubit/Scroll: Zoom
+    </span>
+  </div>
+
+  <!-- FLOATING RIGHT PANEL (SCOREBOARD + DICE) -->
+  <aside class="fixed bottom-7 right-3 sm:right-5 z-20 w-[235px] sm:w-[270px] flex flex-col gap-2 pointer-events-none">
+    <!-- Scoreboard -->
+    <div class="glass-panel rounded-3xl p-2.5 sm:p-3 pointer-events-auto max-h-[34dvh] overflow-y-auto thin-scroll">
+      <div class="flex items-center justify-between px-1 mb-1.5">
+        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Posisi Tim</span>
+        <span class="text-[10px] font-bold text-amber-700">Finish: 30 🏆</span>
+      </div>
+      <div id="scoreList" class="flex flex-col gap-1.5"></div>
+    </div>
+
+    <!-- Dice & Roll Action -->
+    <div class="glass-panel rounded-3xl p-3 pointer-events-auto flex flex-col gap-2">
+      <div class="flex items-center gap-2.5">
+        <div id="diceFace" class="dice-face shrink-0">
+          <span class="pip"></span><span class="pip"></span><span class="pip"></span>
+          <span class="pip"></span><span class="pip on"></span><span class="pip"></span>
+          <span class="pip"></span><span class="pip"></span><span class="pip"></span>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div id="turnPill" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-display font-black border bg-blue-100 text-blue-800 border-blue-200 mb-1 truncate max-w-full">
+            Tim Biru
+          </div>
+          <p id="statusMsg" class="text-[11px] font-bold text-slate-700 leading-tight">
+            Tap dadu untuk jalan!
+          </p>
+        </div>
+      </div>
+
+      <button id="btnRoll" type="button"
+              class="w-full h-11 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:brightness-110 text-white font-display font-black text-sm shadow-lg active:scale-95 transition disabled:opacity-50 disabled:cursor-not-allowed">
+        🎲 LEMPAR DADU
+      </button>
+    </div>
+  </aside>
+
+  <!-- FOOTER CREDIT -->
+  <footer class="fixed bottom-1 left-0 right-0 z-10 text-center pointer-events-none">
+    <p class="text-[10px] sm:text-[11px] font-bold text-slate-700/80 drop-shadow-sm">
+      Created by I Made Wibi Fernanda, S.Pd
+    </p>
+  </footer>
+
+  <!-- START MENU MODAL -->
+  <div id="menuModal" class="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-[28px] w-full max-w-[490px] max-h-[94dvh] overflow-y-auto thin-scroll p-5 sm:p-6 shadow-2xl border-4 border-white text-center animate-pop">
+      <div class="text-5xl mb-1 select-none">🎲🪜🐍</div>
+      <h2 class="font-display font-black text-2xl sm:text-3xl text-slate-900 leading-tight">
+        Ular Tangga 3D PPKn
+      </h2>
+      <p class="text-xs sm:text-sm font-semibold text-slate-500 mt-1 mb-4">
+        Putar & zoom papan 3D-nya, lempar dadu, panjat tangga atau hindari ular dengan menjawab soal Pendidikan Pancasila!
+      </p>
+
+      <div class="text-left mb-3">
+        <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">Jumlah Tim</label>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-tc="2" class="tc-btn h-10 rounded-xl font-display font-extrabold text-sm border-2 transition">2 Tim</button>
+          <button type="button" data-tc="3" class="tc-btn h-10 rounded-xl font-display font-extrabold text-sm border-2 transition">3 Tim</button>
+          <button type="button" data-tc="4" class="tc-btn h-10 rounded-xl font-display font-extrabold text-sm border-2 transition">4 Tim</button>
+        </div>
+      </div>
+
+      <div id="teamInputsGrid" class="grid grid-cols-2 gap-2 mb-3.5 text-left"></div>
+
+      <div class="text-left mb-3">
+        <label for="menuPackageSelect" class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+          Pilih Paket Soal
+        </label>
+        <select id="menuPackageSelect" class="w-full h-10 px-3 rounded-xl border-2 border-slate-200 bg-slate-50 font-bold text-xs sm:text-sm text-slate-800"></select>
+      </div>
+
+      <label class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-slate-50 border-2 border-slate-200/80 mb-4 cursor-pointer text-left">
+        <div>
+          <div class="text-xs sm:text-sm font-extrabold text-slate-800">Tanya soal di setiap giliran</div>
+          <div class="text-[11px] font-semibold text-slate-500">Kalau mati, soal muncul di kotak 🪜, 🐍, dan ⭐ saja</div>
+        </div>
+        <input id="chkEveryTurn" type="checkbox" class="w-5 h-5 accent-emerald-600 rounded cursor-pointer shrink-0" />
+      </label>
+
+      <button id="btnStartGame" type="button"
+              class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-600 hover:brightness-110 text-white font-display font-black text-base sm:text-lg shadow-lg active:scale-[0.98] transition mb-2.5">
+        🚀 MULAI PETUALANGAN 3D!
+      </button>
+      <button id="btnMenuBank" type="button"
+              class="w-full h-11 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-display font-extrabold text-xs sm:text-sm transition">
+        📦 Kelola / Tambah Soal
+      </button>
+    </div>
+  </div>
+
+  <!-- QUIZ CHALLENGE MODAL -->
+  <div id="quizModal" class="fixed inset-0 z-40 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-[28px] w-full max-w-[590px] max-h-[92dvh] overflow-y-auto thin-scroll p-5 sm:p-6 shadow-2xl border-4 border-white animate-pop">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <span id="qzBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-display font-black border"></span>
+        <div class="flex items-center gap-1.5">
+          <span id="qzTeam" class="text-xs font-extrabold text-slate-600 mr-1">Tim Biru</span>
+          <span id="qzTimerPill" class="inline-flex items-center gap-1 bg-slate-900 text-white px-2.5 py-0.5 rounded-full font-display font-black text-xs tabular-nums">⏱ <span id="qzTimerText">10</span> dtk</span>
+          <button id="btnQzPause" type="button" class="h-6 px-2 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-extrabold transition">⏸ Jeda</button>
+        </div>
+      </div>
+      <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden mb-2.5">
+        <div id="qzTimerBar" class="h-full rounded-full bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500 transition-[width] duration-100 ease-linear" style="width: 100%;"></div>
+      </div>
+      <p id="qzSub" class="text-xs font-bold text-slate-500 mb-2"></p>
+      <p id="qzText" class="font-display font-extrabold text-slate-900 text-base sm:text-xl leading-snug mb-4"></p>
+      <div id="qzOptions" class="grid grid-cols-1 gap-2"></div>
+      <div id="qzResult" class="hidden mt-4 p-3.5 rounded-2xl border-2">
+        <div id="qzResultTitle" class="font-display font-black text-sm"></div>
+        <p id="qzResultExp" class="text-xs font-semibold mt-1 leading-snug"></p>
+        <button id="btnQzContinue" type="button"
+                class="mt-3 w-full h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-display font-extrabold text-sm active:scale-95 transition">
+          Lanjutkan →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WINNER MODAL -->
+  <div id="winnerModal" class="fixed inset-0 z-40 hidden bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-[28px] w-full max-w-[440px] p-6 shadow-2xl border-4 border-amber-300 text-center animate-pop">
+      <div class="text-6xl mb-1 select-none">🏆</div>
+      <div class="text-xs font-extrabold uppercase tracking-widest text-amber-600">Sampai Kotak 30!</div>
+      <h2 id="winnerTitle" class="font-display font-black text-2xl sm:text-3xl text-slate-900 mt-0.5 mb-4">Juara!</h2>
+      <div id="podiumList" class="flex flex-col gap-2 mb-5 text-left"></div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="btnPlayAgain" type="button"
+                class="h-12 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-display font-extrabold text-sm shadow active:scale-95 transition">
+          🔁 Main Lagi
+        </button>
+        <button id="btnWinMenu" type="button"
+                class="h-12 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-display font-extrabold text-sm active:scale-95 transition">
+          🏠 Menu
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BANK SOAL MODAL -->
+  <div id="bankModal" class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-[26px] w-full max-w-[780px] max-h-[92dvh] flex flex-col shadow-2xl border-2 border-white overflow-hidden animate-pop">
+      <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <div>
+          <h3 class="font-display font-black text-lg text-slate-900">📦 Kelola Bank Soal Ular Tangga</h3>
+          <p class="text-[11px] font-semibold text-slate-500">Tersimpan di browser ini • Gunakan Export/Import JSON untuk pindah ke PID.</p>
+        </div>
+        <button id="btnCloseBank" type="button" class="w-9 h-9 rounded-xl bg-slate-200 hover:bg-slate-300 font-black text-slate-700">✕</button>
+      </div>
+      <div class="px-5 py-2.5 bg-white border-b border-slate-100 flex flex-wrap items-center gap-2 shrink-0">
+        <select id="bankPkgSelect" class="h-9 px-3 rounded-xl border-2 border-slate-200 bg-slate-50 font-bold text-xs text-slate-800 flex-1 min-w-[180px]"></select>
+        <button id="btnAddPkg" type="button" class="h-9 px-3 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-extrabold">+ Paket</button>
+        <button id="btnDelPkg" type="button" class="h-9 px-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-extrabold">🗑</button>
+        <button id="btnExportJson" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-extrabold">⬇ Export JSON</button>
+        <label class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-extrabold cursor-pointer">
+          ⬆ Import JSON <input id="importJsonFile" type="file" accept=".json" class="hidden" />
+        </label>
+        <button id="btnResetBank" type="button" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-extrabold">↺ Reset</button>
+      </div>
+      <div id="bankMsg" class="hidden px-5 py-1.5 text-xs font-extrabold border-b shrink-0"></div>
+      <div id="bankConfirmBar" class="hidden px-5 py-2 text-xs font-bold bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 shrink-0">
+        <span id="bankConfirmText" class="text-amber-900">Yakin?</span>
+        <div class="flex gap-2">
+          <button id="btnConfirmYes" type="button" class="px-3 py-1 rounded-lg bg-rose-600 text-white font-extrabold">Ya</button>
+          <button id="btnConfirmNo" type="button" class="px-3 py-1 rounded-lg bg-white border border-slate-300 font-extrabold">Batal</button>
+        </div>
+      </div>
+      <div id="newPkgBar" class="hidden px-5 py-2 bg-sky-50 border-b border-sky-200 flex items-center gap-2 shrink-0">
+        <input id="newPkgName" type="text" placeholder="Nama paket baru..." class="flex-1 h-8 px-3 rounded-lg border border-sky-300 text-xs font-bold bg-white" />
+        <button id="btnSaveNewPkg" type="button" class="h-8 px-3 rounded-lg bg-sky-600 text-white text-xs font-extrabold">Simpan</button>
+        <button id="btnCancelNewPkg" type="button" class="h-8 px-2.5 rounded-lg bg-white border border-slate-300 text-xs font-extrabold">Batal</button>
+      </div>
+      <div class="flex-1 min-h-0 overflow-y-auto thin-scroll p-5 grid grid-cols-1 md:grid-cols-12 gap-4">
+        <form id="questionForm" class="md:col-span-5 bg-slate-50 rounded-2xl p-3.5 border border-slate-200 flex flex-col gap-2 self-start">
+          <div class="flex items-center justify-between">
+            <h4 id="formTitle" class="font-display font-black text-xs uppercase tracking-wider text-slate-700">Tambah Soal Baru</h4>
+            <button id="btnCancelEdit" type="button" class="hidden text-[11px] font-bold text-rose-600 underline">Batal edit</button>
+          </div>
+          <textarea id="qTextInput" rows="3" placeholder="Tulis pertanyaan..." required class="p-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold resize-none"></textarea>
+          <input id="optAInput" type="text" placeholder="Pilihan A" required class="h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold" />
+          <input id="optBInput" type="text" placeholder="Pilihan B" required class="h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold" />
+          <input id="optCInput" type="text" placeholder="Pilihan C" required class="h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold" />
+          <input id="optDInput" type="text" placeholder="Pilihan D" required class="h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold" />
+          <div class="flex items-center gap-2">
+            <label for="ansSelect" class="text-xs font-extrabold text-slate-600 shrink-0">Kunci:</label>
+            <select id="ansSelect" class="h-8 px-2 rounded-lg border border-slate-300 bg-white text-xs font-extrabold flex-1">
+              <option value="0">A</option>
+              <option value="1">B</option>
+              <option value="2">C</option>
+              <option value="3">D</option>
+            </select>
+          </div>
+          <textarea id="expInput" rows="2" placeholder="Pembahasan singkat (opsional)" class="p-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold resize-none"></textarea>
+          <button type="submit" class="h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-display font-extrabold text-xs shadow">+ Simpan Soal</button>
+        </form>
+        <div class="md:col-span-7 flex flex-col gap-2">
+          <span id="bankCountLabel" class="text-xs font-extrabold text-slate-600">0 Soal</span>
+          <div id="bankList" class="flex flex-col gap-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-12 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-extrabold shadow-xl pointer-events-none"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const STORAGE_KEY = "ular_tangga_ppkn_v1";
+      const COLS = 6;
+      const ROWS = 5;
+      const MAX_TILE = COLS * ROWS; // 30
+      const TILE_SIZE = 2.15;
+      const GAP = 0.16;
+      const STEP = TILE_SIZE + GAP;
+
+      const LADDERS = { 3: 14, 8: 19, 15: 26, 20: 28 };
+      const SNAKES  = { 11: 4, 17: 6, 23: 13, 29: 21 };
+      const STARS   = new Set([5, 9, 16, 22, 27]);
+
+      const TILE_HEX = ["#E0F2FE", "#DCFCE7", "#FCE7F3", "#EDE9FE", "#FFEDD5"];
+      const TILE_SIDE = ["#7DD3FC", "#86EFAC", "#F9A8D4", "#C4B5FD", "#FDBA74"];
+
+      const TEAM_THEMES = [
+        { name: "Tim Biru",   short: "1", hex: 0x2563EB, css: "#2563EB", pill: "bg-blue-100 text-blue-800 border-blue-200", ring: "border-blue-400" },
+        { name: "Tim Merah",  short: "2", hex: 0xDC2626, css: "#DC2626", pill: "bg-rose-100 text-rose-800 border-rose-200", ring: "border-rose-400" },
+        { name: "Tim Hijau",  short: "3", hex: 0x059669, css: "#059669", pill: "bg-emerald-100 text-emerald-800 border-emerald-200", ring: "border-emerald-400" },
+        { name: "Tim Kuning", short: "4", hex: 0xD97706, css: "#D97706", pill: "bg-amber-100 text-amber-900 border-amber-200", ring: "border-amber-400" }
+      ];
+
+      const DEFAULT_PACKAGES = [
+        {
+          id: "pkg_ut_1",
+          name: "Paket 1: Pancasila & UUD 1945",
+          questions: [
+            { q: "Tanggal 1 Juni diperingati sebagai hari...", opts: ["Kesaktian Pancasila", "Lahir Pancasila", "Kebangkitan Nasional", "Sumpah Pemuda"], ans: 1, exp: "Pidato Ir. Soekarno tentang Pancasila disampaikan pada 1 Juni 1945." },
+            { q: "Lambang sila ketiga Pancasila (Persatuan Indonesia) adalah...", opts: ["Bintang", "Rantai", "Pohon Beringin", "Kepala Banteng"], ans: 2, exp: "Pohon beringin melambangkan tempat berteduh seluruh bangsa Indonesia." },
+            { q: "Sila kelima Pancasila berbunyi Keadilan sosial bagi seluruh...", opts: ["Bangsa dunia", "Rakyat Indonesia", "Warga negara", "Penduduk asli"], ans: 1, exp: "Sila ke-5: Keadilan sosial bagi seluruh rakyat Indonesia." },
+            { q: "Piagam Jakarta dirumuskan oleh Panitia Sembilan pada tanggal...", opts: ["29 Mei 1945", "1 Juni 1945", "22 Juni 1945", "18 Agustus 1945"], ans: 2, exp: "Piagam Jakarta selesai dirumuskan 22 Juni 1945." },
+            { q: "UUD NRI Tahun 1945 disahkan oleh PPKI pada tanggal...", opts: ["17 Agustus 1945", "18 Agustus 1945", "19 Agustus 1945", "20 Agustus 1945"], ans: 1, exp: "PPKI mengesahkan UUD 1945 sehari setelah Proklamasi." },
+            { q: "Berapa jumlah pasal dalam UUD 1945 setelah amandemen (tidak termasuk aturan peralihan)?", opts: ["37 pasal", "40 pasal", "45 pasal", "50 pasal"], ans: 0, exp: "Jumlah angka pasal tetap 37 pasal (dengan tambahan ayat/huruf A, B, dst)." },
+            { q: "Norma yang bersumber dari hati nurani manusia disebut norma...", opts: ["Agama", "Kesusilaan", "Kesopanan", "Hukum"], ans: 1, exp: "Norma kesusilaan bersumber dari hati nurani." },
+            { q: "Sanksi berupa rasa malu atau dikucilkan biasanya berasal dari norma...", opts: ["Hukum", "Kesopanan", "Agama", "Negara"], ans: 1, exp: "Pelanggaran norma kesopanan mendapat sanksi sosial." },
+            { q: "Contoh pengamalan sila ke-4 di kelas adalah...", opts: ["Berdoa sebelum belajar", "Piknik bersama", "Musyawarah memilih ketua kelas", "Berbagi bekal"], ans: 2, exp: "Musyawarah mufakat adalah ciri utama sila keempat." },
+            { q: "Hak mendapatkan pendidikan dijamin dalam UUD 1945 Pasal...", opts: ["Pasal 27", "Pasal 29", "Pasal 31", "Pasal 34"], ans: 2, exp: "Pasal 31 ayat (1) menjamin hak mendapat pendidikan." },
+            { q: "Negara Indonesia ialah negara kesatuan yang berbentuk...", opts: ["Kerajaan", "Republik", "Serikat", "Persemakmuran"], ans: 1, exp: "Bunyi Pasal 1 ayat (1) UUD NRI Tahun 1945." },
+            { q: "Jumlah bulu pada leher burung Garuda Pancasila adalah...", opts: ["8", "17", "19", "45"], ans: 3, exp: "45 bulu leher, 17 bulu sayap, 19 pangkal ekor, 8 ekor." },
+            { q: "Tata tertib sekolah merupakan contoh peraturan di lingkungan...", opts: ["Keluarga", "Sekolah", "Masyarakat", "Internasional"], ans: 1, exp: "Tata tertib sekolah mengatur warga sekolah." },
+            { q: "Sikap toleransi antarumat beragama mencerminkan nilai sila ke-...", opts: ["Pertama", "Ketiga", "Keempat", "Kelima"], ans: 0, exp: "Sila pertama menekankan kebebasan beragama dan saling menghormati." },
+            { q: "Hukum dasar tertulis tertinggi di Indonesia adalah...", opts: ["Undang-Undang", "Peraturan Pemerintah", "UUD NRI Tahun 1945", "Peraturan Daerah"], ans: 2, exp: "UUD 1945 menempati posisi puncak hierarki peraturan." }
+          ]
+        },
+        {
+          id: "pkg_ut_2",
+          name: "Paket 2: NKRI, Bhinneka & Demokrasi",
+          questions: [
+            { q: "Semboyan Bhinneka Tunggal Ika ditulis oleh...", opts: ["Mpu Prapanca", "Mpu Tantular", "Mpu Sedah", "Mpu Gandring"], ans: 1, exp: "Terdapat dalam Kitab Sutasoma karya Mpu Tantular." },
+            { q: "Sumpah Pemuda diikrarkan pada tanggal...", opts: ["20 Mei 1908", "28 Oktober 1928", "17 Agustus 1945", "10 November 1945"], ans: 1, exp: "Hasil Kongres Pemuda II tanggal 28 Oktober 1928." },
+            { q: "Lembaga yang bertugas mengawasi jalannya undang-undang dan APBN adalah...", opts: ["DPR", "MA", "MK", "BPK"], ans: 0, exp: "DPR menjalankan fungsi legislasi, anggaran, dan pengawasan." },
+            { q: "Pemilihan Presiden dilakukan secara langsung setiap...", opts: ["3 tahun", "4 tahun", "5 tahun", "6 tahun"], ans: 2, exp: "Masa jabatan Presiden/Wapres adalah 5 tahun." },
+            { q: "Kepanjangan dari huruf 'J' dalam JURDIL adalah...", opts: ["Jelas", "Jujur", "Jitu", "Jaga"], ans: 1, exp: "JURDIL = Jujur dan Adil." },
+            { q: "Lembaga yang berwenang memutus sengketa hasil Pemilu adalah...", opts: ["MA", "MK", "DPR", "KPU"], ans: 1, exp: "Mahkamah Konstitusi (MK) berwenang memutus sengketa hasil Pemilu." },
+            { q: "Sistem irigasi tradisional khas Bali yang mendunia disebut...", opts: ["Sasi", "Subak", "Ngaben", "Pecalang"], ans: 1, exp: "Subak diakui UNESCO sebagai warisan budaya dunia." },
+            { q: "Membantu kerja bakti membersihkan selokan RT adalah wujud...", opts: ["Gotong royong", "Individualisme", "Egoisme", "Konsumerisme"], ans: 0, exp: "Gotong royong memperkuat persatuan masyarakat." },
+            { q: "Kepala daerah yang memimpin pemerintahan kabupaten adalah...", opts: ["Gubernur", "Bupati", "Wali Kota", "Lurah"], ans: 1, exp: "Kabupaten dipimpin oleh Bupati." },
+            { q: "Hari Pahlawan diperingati setiap tanggal...", opts: ["1 Juni", "17 Agustus", "28 Oktober", "10 November"], ans: 3, exp: "Mengenang pertempuran heroik Surabaya 10 November 1945." },
+            { q: "Lagu kebangsaan Indonesia Raya diciptakan oleh...", opts: ["Ismail Marzuki", "W.R. Supratman", "C. Simanjuntak", "Ibu Sud"], ans: 1, exp: "W.R. Supratman memperdengarkannya saat Kongres Pemuda II." },
+            { q: "Rumah adat Gadang berasal dari provinsi...", opts: ["Aceh", "Sumatera Barat", "Kalimantan Timur", "Papua"], ans: 1, exp: "Rumah Gadang adalah rumah adat suku Minangkabau, Sumbar." },
+            { q: "Lembaga pemeriksa keuangan negara adalah...", opts: ["BPK", "Bappenas", "BMKG", "BPS"], ans: 0, exp: "Badan Pemeriksa Keuangan (BPK)." },
+            { q: "Tidak menyontek saat ujian merupakan contoh sikap...", opts: ["Jujur", "Acuh", "Sombong", "Ragu"], ans: 0, exp: "Kejujuran membangun integritas sejak di sekolah." },
+            { q: "Batas wilayah laut Indonesia yang diukur 12 mil dari garis pangkal disebut...", opts: ["Laut Teritorial", "ZEE", "Landas Kontinen", "Laut Bebas"], ans: 0, exp: "Laut teritorial memiliki lebar 12 mil laut." }
+          ]
+        }
+      ];
+
+      // --- AUDIO ---
+      let audioCtx = null, bgmOn = true, sfxOn = true, bgmInterval = null, bgmStep = 0;
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      }
+      function playTone(freq, dur, type = "triangle", vol = 0.13, delay = 0) {
+        if (!sfxOn) return;
+        ensureAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+        osc.type = type; osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.exponentialRampToValueAtTime(vol, now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + dur + 0.02);
+      }
+      function sfxHop()    { playTone(520, 0.09, "sine", 0.13, 0); }
+      function sfxRung()   { playTone(440 + Math.random()*120, 0.08, "triangle", 0.12, 0); }
+      function sfxDice()   { playTone(280 + Math.random()*220, 0.06, "square", 0.06, 0); }
+      function sfxLadder() { [440, 554, 659, 880].forEach((f, i) => playTone(f, 0.14, "triangle", 0.15, i * 0.07)); }
+      function sfxSnake()  { [540, 420, 310, 210].forEach((f, i) => playTone(f, 0.16, "sawtooth", 0.10, i * 0.08)); }
+      function sfxOk()     { playTone(523, 0.12, "triangle", 0.15, 0); playTone(784, 0.24, "triangle", 0.16, 0.1); }
+      function sfxBad()    { playTone(220, 0.22, "sawtooth", 0.12, 0); playTone(165, 0.3, "sawtooth", 0.12, 0.12); }
+      function sfxTick()   { playTone(880, 0.06, "sine", 0.09, 0); }
+      function sfxWin()    { [523, 659, 784, 1046].forEach((f, i) => playTone(f, 0.32, "triangle", 0.17, i * 0.1)); }
+
+      function startBgm() {
+        stopBgm();
+        if (!bgmOn) return;
+        ensureAudio();
+        const notes = [329.63, 392.00, 440.00, 392.00, 349.23, 392.00, 523.25, 440.00];
+        bgmInterval = setInterval(() => {
+          if (!bgmOn || !audioCtx || audioCtx.state !== "running") return;
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+          osc.type = "sine"; osc.frequency.setValueAtTime(notes[bgmStep % notes.length], now);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.022, now + 0.03);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+          osc.connect(g); g.connect(audioCtx.destination);
+          osc.start(now); osc.stop(now + 0.3);
+          bgmStep++;
+        }, 360);
+      }
+      function stopBgm() { if (bgmInterval) { clearInterval(bgmInterval); bgmInterval = null; } }
+
+      // --- STORAGE ---
+      function clone(o) { return JSON.parse(JSON.stringify(o)); }
+      function loadPackages() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (Array.isArray(p) && p.length > 0 && p[0].questions) return p;
+          }
+        } catch (e) {}
+        return clone(DEFAULT_PACKAGES);
+      }
+      function savePackages() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(packages)); } catch (e) {}
+      }
+
+      // --- STATE ---
+      let packages = loadPackages();
+      let selectedPkgId = packages[0].id;
+      let teamCount = 3;
+      let teamNames = TEAM_THEMES.map(t => t.name);
+      let everyTurnQuiz = false;
+      let teams = [];
+      let turnIdx = 0;
+      let qPool = [];
+      let busy = false;
+      const QUIZ_TIMER_SEC = 10;
+      let qzTimerHandle = null;
+      let qzTimeLeft = QUIZ_TIMER_SEC;
+      let qzPaused = false;
+      let pendingQuizCtx = null;
+      let editingQIdx = -1;
+      let pendingConfirm = null;
+
+      // --- DOM ---
+      const $ = (id) => document.getElementById(id);
+      const canvas = $("gameCanvas");
+      const hudSub = $("hudSub");
+      const turnPill = $("turnPill");
+      const diceFace = $("diceFace");
+      const statusMsg = $("statusMsg");
+      const btnRoll = $("btnRoll");
+      const scoreList = $("scoreList");
+      const menuModal = $("menuModal");
+      const teamInputsGrid = $("teamInputsGrid");
+      const menuPackageSelect = $("menuPackageSelect");
+      const chkEveryTurn = $("chkEveryTurn");
+      const quizModal = $("quizModal");
+      const qzBadge = $("qzBadge");
+      const qzTeam = $("qzTeam");
+      const qzSub = $("qzSub");
+      const qzText = $("qzText");
+      const qzOptions = $("qzOptions");
+      const qzResult = $("qzResult");
+      const qzResultTitle = $("qzResultTitle");
+      const qzResultExp = $("qzResultExp");
+      const btnQzContinue = $("btnQzContinue");
+      const qzTimerPill = $("qzTimerPill");
+      const qzTimerText = $("qzTimerText");
+      const qzTimerBar = $("qzTimerBar");
+      const btnQzPause = $("btnQzPause");
+      const winnerModal = $("winnerModal");
+      const winnerTitle = $("winnerTitle");
+      const podiumList = $("podiumList");
+      const bankModal = $("bankModal");
+      const bankPkgSelect = $("bankPkgSelect");
+      const bankList = $("bankList");
+      const bankCountLabel = $("bankCountLabel");
+      const bankMsg = $("bankMsg");
+      const bankConfirmBar = $("bankConfirmBar");
+      const bankConfirmText = $("bankConfirmText");
+      const newPkgBar = $("newPkgBar");
+      const newPkgName = $("newPkgName");
+      const questionForm = $("questionForm");
+      const formTitle = $("formTitle");
+      const btnCancelEdit = $("btnCancelEdit");
+      const qTextInput = $("qTextInput");
+      const optAInput = $("optAInput");
+      const optBInput = $("optBInput");
+      const optCInput = $("optCInput");
+      const optDInput = $("optDInput");
+      const ansSelect = $("ansSelect");
+      const expInput = $("expInput");
+
+      function escapeHtml(s) {
+        return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+      }
+      function showToast(msg) {
+        const t = $("toast"); t.textContent = msg; t.classList.remove("hidden");
+        clearTimeout(showToast._h); showToast._h = setTimeout(() => t.classList.add("hidden"), 2200);
+      }
+      function getPkg(id) { return packages.find(p => p.id === id) || packages[0]; }
+      function shuffle(arr) {
+        const a = arr.slice();
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+      }
+      function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+      // ============================================================
+      // THREE.JS 3D WORLD (Island, Beveled Tiles, 3D Ladders, 3D Snakes, 3D Pawns)
+      // ============================================================
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.Fog(0xBAE6FD, 28, 62);
+
+      const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+
+      // Lights
+      const hemi = new THREE.HemisphereLight(0xFFFFFF, 0x86EFAC, 0.85);
+      scene.add(hemi);
+      const sun = new THREE.DirectionalLight(0xFFFBEB, 1.05);
+      sun.position.set(10, 18, 12);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      sun.shadow.camera.near = 2;
+      sun.shadow.camera.far = 45;
+      const sd = 12;
+      sun.shadow.camera.left = -sd; sun.shadow.camera.right = sd;
+      sun.shadow.camera.top = sd; sun.shadow.camera.bottom = -sd;
+      sun.shadow.bias = -0.0005;
+      scene.add(sun);
+
+      const fill = new THREE.DirectionalLight(0x7DD3FC, 0.35);
+      fill.position.set(-10, 6, -8);
+      scene.add(fill);
+
+      // Orbit / Zoom Camera State (Damped!)
+      const camDefault = { theta: 0.22, phi: 0.84, radius: 18.2, tx: 1.0, ty: 0.4, tz: 0.2 };
+      const camState = { ...camDefault };
+      const camTarget = { ...camDefault };
+
+      function applyCamera() {
+        const k = 0.12;
+        camState.theta += (camTarget.theta - camState.theta) * k;
+        camState.phi   += (camTarget.phi   - camState.phi)   * k;
+        camState.radius += (camTarget.radius - camState.radius) * k;
+        camState.tx += (camTarget.tx - camState.tx) * k;
+        camState.ty += (camTarget.ty - camState.ty) * k;
+        camState.tz += (camTarget.tz - camState.tz) * k;
+
+        const r = camState.radius;
+        const sinP = Math.sin(camState.phi);
+        camera.position.set(
+          camState.tx + r * sinP * Math.sin(camState.theta),
+          camState.ty + r * Math.cos(camState.phi),
+          camState.tz + r * sinP * Math.cos(camState.theta)
+        );
+        camera.lookAt(camState.tx, camState.ty, camState.tz);
+      }
+
+      // Pointer drag (orbit) + wheel zoom + 2-finger pinch zoom
+      const activePointers = new Map();
+      let lastPinchDist = null;
+      canvas.addEventListener("pointerdown", (e) => {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 2) {
+          const pts = [...activePointers.values()];
+          lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        }
+      });
+      canvas.addEventListener("pointermove", (e) => {
+        if (!activePointers.has(e.pointerId)) return;
+        const prev = activePointers.get(e.pointerId);
+        const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 1) {
+          camTarget.theta -= dx * 0.006;
+          camTarget.phi = Math.max(0.32, Math.min(1.32, camTarget.phi - dy * 0.006));
+        } else if (activePointers.size === 2) {
+          const pts = [...activePointers.values()];
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (lastPinchDist) {
+            camTarget.radius = Math.max(7.5, Math.min(28, camTarget.radius - (dist - lastPinchDist) * 0.035));
+          }
+          lastPinchDist = dist;
+        }
+      });
+      function clearPtr(e) {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) lastPinchDist = null;
+      }
+      canvas.addEventListener("pointerup", clearPtr);
+      canvas.addEventListener("pointercancel", clearPtr);
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        camTarget.radius = Math.max(7.5, Math.min(28, camTarget.radius + e.deltaY * 0.012));
+      }, { passive: false });
+
+      // Tile center in 3D world space (subtle hillside elevation as numbers rise so climbing REALLY feels upward!)
+      function tilePos3D(num) {
+        const idx = num - 1;
+        const rowFromBottom = Math.floor(idx / COLS); // 0..4
+        const colRaw = idx % COLS;
+        const col = (rowFromBottom % 2 === 0) ? colRaw : (COLS - 1 - colRaw);
+        const x = (col - (COLS - 1) / 2) * STEP;
+        const z = ((ROWS - 1) / 2 - rowFromBottom) * STEP;
+        const y = 0.25 + rowFromBottom * 0.22; // gentle stepped terrace hill!
+        return new THREE.Vector3(x, y, z);
+      }
+
+      // Floating Island Base
+      const boardW = COLS * STEP + 1.8;
+      const boardD = ROWS * STEP + 1.8;
+      const island = new THREE.Mesh(
+        new THREE.BoxGeometry(boardW + 2.2, 1.3, boardD + 2.2),
+        new THREE.MeshStandardMaterial({ color: 0x34D399, roughness: 0.85, metalness: 0.05 })
+      );
+      island.position.set(0, -0.82, 0);
+      island.receiveShadow = true;
+      scene.add(island);
+
+      const earthBase = new THREE.Mesh(
+        new THREE.BoxGeometry(boardW + 1.4, 1.6, boardD + 1.4),
+        new THREE.MeshStandardMaterial({ color: 0xB45309, roughness: 0.9 })
+      );
+      earthBase.position.set(0, -2.05, 0);
+      scene.add(earthBase);
+
+      // Cute wooden frame
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(boardW, 0.36, boardD),
+        new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.45, metalness: 0.1 })
+      );
+      frame.position.set(0, -0.08, 0);
+      frame.receiveShadow = true;
+      scene.add(frame);
+
+      // Decorative Trees & Fluffy Clouds
+      function addTree(x, z, s = 1) {
+        const g = new THREE.Group();
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11*s, 0.16*s, 0.9*s, 8),
+          new THREE.MeshStandardMaterial({ color: 0x92400E, roughness: 0.9 })
+        );
+        trunk.position.y = 0.45*s; trunk.castShadow = true; g.add(trunk);
+        const crownMat = new THREE.MeshStandardMaterial({ color: 0x16A34A, roughness: 0.75 });
+        const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55*s, 1), crownMat);
+        c1.position.y = 1.05*s; c1.castShadow = true; g.add(c1);
+        const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38*s, 1), new THREE.MeshStandardMaterial({ color: 0x22C55E, roughness: 0.7 }));
+        c2.position.set(0.28*s, 0.95*s, 0.15*s); g.add(c2);
+        g.position.set(x, -0.18, z);
+        scene.add(g);
+      }
+      addTree(-boardW/2 - 0.55, -boardD/2 - 0.3, 1.15);
+      addTree( boardW/2 + 0.55, -boardD/2 - 0.3, 1.05);
+      addTree(-boardW/2 - 0.55,  boardD/2 + 0.35, 0.95);
+      addTree( boardW/2 + 0.55,  boardD/2 + 0.35, 1.1);
+
+      const clouds = [];
+      function addCloud(x, y, z, s) {
+        const g = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.95 });
+        [[0,0,0,1.0],[0.85,-0.1,0.1,0.72],[-0.8,-0.12,0.05,0.68],[0.2,0.35,-0.1,0.65]].forEach(([px,py,pz,r]) => {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(r*s, 12, 10), mat);
+          m.position.set(px*s, py*s, pz*s); g.add(m);
+        });
+        g.position.set(x, y, z);
+        clouds.push({ g, baseX: x, speed: 0.25 + Math.random()*0.2, phase: Math.random()*6 });
+        scene.add(g);
+      }
+      addCloud(-10, 5.8, -11, 1.1);
+      addCloud(9.5, 6.6, -13, 1.3);
+      addCloud(-14, 4.5, 6, 0.9);
+      addCloud(13, 5.1, 4, 1.0);
+
+      // CanvasTexture generator for crisp tile numbers & icons
+      function makeTileTexture(num, bgHex, iconStr) {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = bgHex;
+        ctx.fillRect(0, 0, 256, 256);
+
+        // Subtle inner glossy bevel
+        ctx.strokeStyle = "rgba(255,255,255,0.8)";
+        ctx.lineWidth = 14;
+        ctx.strokeRect(7, 7, 242, 242);
+
+        // Number
+        ctx.fillStyle = num === 1 ? "#FFFFFF" : (num === MAX_TILE ? "#78350F" : "#0F172A");
+        ctx.font = "900 84px Montserrat, Arial, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(String(num), 26, 22);
+
+        if (iconStr) {
+          ctx.font = "80px sans-serif";
+          ctx.textAlign = "right";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(iconStr, 232, 236);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      // Build 30 3D Beveled Tiles
+      for (let num = 1; num <= MAX_TILE; num++) {
+        const pos = tilePos3D(num);
+        const row = Math.floor((num - 1) / COLS);
+        let topHex = TILE_HEX[(num + row) % TILE_HEX.length];
+        let sideCol = TILE_SIDE[(num + row) % TILE_SIDE.length];
+        let icon = "";
+        if (num === 1) { topHex = "#10B981"; sideCol = "#047857"; icon = "🚩"; }
+        else if (num === MAX_TILE) { topHex = "#FBBF24"; sideCol = "#B45309"; icon = "🏆"; }
+        else if (STARS.has(num)) { topHex = "#FEF08A"; sideCol = "#CA8A04"; icon = "⭐"; }
+        else if (LADDERS[num]) { icon = "🪜"; }
+        else if (SNAKES[num]) { icon = "🐍"; }
+
+        const topTex = makeTileTexture(num, topHex, icon);
+        const sideMat = new THREE.MeshStandardMaterial({ color: sideCol, roughness: 0.55 });
+        const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.35, metalness: 0.05 });
+
+        const h = pos.y + 0.14;
+        const tile = new THREE.Mesh(
+          new THREE.BoxGeometry(TILE_SIZE, h, TILE_SIZE),
+          [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]
+        );
+        tile.position.set(pos.x, h / 2 - 0.14, pos.z);
+        tile.castShadow = true;
+        tile.receiveShadow = true;
+        scene.add(tile);
+      }
+
+      // Build REAL 3D Wooden Ladders
+      const ladderPaths = {};
+      function buildLadder3D(fromNum, toNum) {
+        const a = tilePos3D(fromNum).clone(); a.y += 0.06;
+        const b = tilePos3D(toNum).clone();   b.y += 0.06;
+        ladderPaths[fromNum] = { a, b };
+
+        const dir = new THREE.Vector3().subVectors(b, a);
+        const len = dir.length();
+        const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+        // Arch slightly up so ladder clears intermediate tiles cleanly!
+        mid.y += 0.55;
+
+        const railMat = new THREE.MeshStandardMaterial({ color: 0xB45309, roughness: 0.5, metalness: 0.05 });
+        const rungMat = new THREE.MeshStandardMaterial({ color: 0xFBBF24, roughness: 0.4, metalness: 0.1 });
+
+        const flatRight = new THREE.Vector3(-dir.z, 0, dir.x).normalize().multiplyScalar(0.28);
+
+        // Two curved rails using CatmullRomCurve3 so ladder arches smoothly above steps
+        [-1, 1].forEach(side => {
+          const offset = flatRight.clone().multiplyScalar(side);
+          const p0 = a.clone().add(offset);
+          const pm = mid.clone().add(offset);
+          const p1 = b.clone().add(offset);
+          const curve = new THREE.CatmullRomCurve3([p0, pm, p1]);
+          const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.065, 8, false), railMat);
+          tube.castShadow = true;
+          scene.add(tube);
+        });
+
+        // Rungs along the arch
+        const centerCurve = new THREE.CatmullRomCurve3([a, mid, b]);
+        ladderPaths[fromNum].curve = centerCurve;
+        const rungCount = Math.max(5, Math.floor(len * 1.45));
+        for (let i = 1; i < rungCount; i++) {
+          const t = i / rungCount;
+          const pt = centerCurve.getPoint(t);
+          const pLeft = pt.clone().sub(flatRight);
+          const pRight = pt.clone().add(flatRight);
+          const rCurve = new THREE.LineCurve3(pLeft, pRight);
+          const rung = new THREE.Mesh(new THREE.TubeGeometry(rCurve, 1, 0.048, 8, false), rungMat);
+          rung.castShadow = true;
+          scene.add(rung);
+        }
+      }
+      Object.entries(LADDERS).forEach(([f, t]) => buildLadder3D(Number(f), Number(t)));
+
+      // Build REAL 3D Glossy Cartoon Snakes
+      const snakePaths = {};
+      function makeSnakeTex(c1, c2) {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 64;
+        const ctx = c.getContext("2d");
+        for (let i = 0; i < 16; i++) {
+          ctx.fillStyle = (i % 2 === 0) ? c1 : c2;
+          ctx.fillRect(i * 16, 0, 16, 64);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1.8, 1);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+      const snakeColors = [
+        ["#16A34A", "#86EFAC"],
+        ["#DC2626", "#FCA5A5"],
+        ["#7C3AED", "#DDD6FE"],
+        ["#EA580C", "#FED7AA"]
+      ];
+      Object.entries(SNAKES).forEach(([headStr, tailStr], idx) => {
+        const hNum = Number(headStr), tNum = Number(tailStr);
+        const h = tilePos3D(hNum).clone(); h.y += 0.34;
+        const t = tilePos3D(tNum).clone(); t.y += 0.14;
+        const sideSign = (idx % 2 === 0) ? 1 : -1;
+        const p1 = h.clone().lerp(t, 0.32); p1.x += sideSign * 0.85; p1.y += 0.65;
+        const p2 = h.clone().lerp(t, 0.68); p2.x -= sideSign * 0.85; p2.y += 0.50;
+        const curve = new THREE.CatmullRomCurve3([h, p1, p2, t]);
+        snakePaths[hNum] = { curve };
+
+        const [c1, c2] = snakeColors[idx % snakeColors.length];
+        const body = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, 36, 0.17, 12, false),
+          new THREE.MeshStandardMaterial({ map: makeSnakeTex(c1, c2), roughness: 0.3, metalness: 0.08 })
+        );
+        body.castShadow = true;
+        scene.add(body);
+
+        // Snake 3D Head
+        const headG = new THREE.Group();
+        const skull = new THREE.Mesh(
+          new THREE.SphereGeometry(0.28, 16, 12),
+          new THREE.MeshStandardMaterial({ color: c1, roughness: 0.25 })
+        );
+        skull.scale.set(1.05, 0.88, 1.25);
+        skull.castShadow = true;
+        headG.add(skull);
+
+        const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.15 });
+        const pupilMat = new THREE.MeshStandardMaterial({ color: 0x0F172A, roughness: 0.1 });
+        [-0.14, 0.14].forEach(ex => {
+          const ew = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), eyeWhite);
+          ew.position.set(ex, 0.13, 0.17); headG.add(ew);
+          const ep = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), pupilMat);
+          ep.position.set(ex, 0.14, 0.24); headG.add(ep);
+        });
+        const tongue = new THREE.Mesh(
+          new THREE.BoxGeometry(0.06, 0.02, 0.26),
+          new THREE.MeshStandardMaterial({ color: 0xEF4444 })
+        );
+        tongue.position.set(0, -0.02, 0.38); headG.add(tongue);
+
+        headG.position.copy(h);
+        const tangent = curve.getTangent(0);
+        headG.lookAt(h.clone().add(tangent));
+        scene.add(headG);
+      });
+
+      // Build 3D Glossy Pawn Characters
+      const pawnMeshes = [];
+      function createPawn3D(colorHex) {
+        const g = new THREE.Group();
+        const rig = new THREE.Group();
+        rig.name = "rig";
+        g.add(rig);
+
+        const shirtMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.08 });
+        const skinMat  = new THREE.MeshStandardMaterial({ color: 0xFDE0C0, roughness: 0.55 });
+        const hairMat  = new THREE.MeshStandardMaterial({ color: 0x2B1B12, roughness: 0.75 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.6 });
+        const whiteMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.3 });
+        const redMat   = new THREE.MeshStandardMaterial({ color: 0xDC2626, roughness: 0.4 });
+        const eyeMat   = new THREE.MeshStandardMaterial({ color: 0x0F172A, roughness: 0.1 });
+        const cheekMat = new THREE.MeshStandardMaterial({ color: 0xFDA4AF, roughness: 0.6 });
+
+        // Base stand disc (thin & glossy)
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.34, 0.08, 20), whiteMat);
+        base.position.y = 0.04; base.castShadow = true; base.receiveShadow = true; g.add(base);
+
+        // Glow ring beneath active character
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.36, 0.50, 24),
+          new THREE.MeshBasicMaterial({ color: 0xFACC15, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.03;
+        ring.name = "activeRing";
+        ring.visible = false;
+        g.add(ring);
+
+        // Legs with hip pivots
+        function makeLeg(xOff) {
+          const piv = new THREE.Group();
+          piv.position.set(xOff, 0.42, 0);
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.08, 0.28, 12), pantsMat);
+          leg.position.y = -0.14; leg.castShadow = true; piv.add(leg);
+          const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.24), whiteMat);
+          shoe.position.set(0, -0.31, 0.04); shoe.castShadow = true; piv.add(shoe);
+          const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.035, 0.16), shirtMat);
+          stripe.position.set(0, -0.32, 0.02); piv.add(stripe);
+          return piv;
+        }
+        const leftLeg = makeLeg(-0.11); leftLeg.name = "leftLeg"; rig.add(leftLeg);
+        const rightLeg = makeLeg(0.11); rightLeg.name = "rightLeg"; rig.add(rightLeg);
+
+        // Torso / Shirt
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.22, 0.44, 16), shirtMat);
+        torso.position.y = 0.62; torso.castShadow = true; rig.add(torso);
+        const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.21, 0.15, 16), pantsMat);
+        shorts.position.y = 0.42; shorts.castShadow = true; rig.add(shorts);
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 8, 16), whiteMat);
+        collar.rotation.x = Math.PI / 2; collar.position.y = 0.83; rig.add(collar);
+
+        // Arms with shoulder pivots
+        function makeArm(xOff) {
+          const piv = new THREE.Group();
+          piv.position.set(xOff, 0.78, 0);
+          const sleeve = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), shirtMat);
+          piv.add(sleeve);
+          const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.055, 0.28, 10), skinMat);
+          arm.position.y = -0.15; arm.castShadow = true; piv.add(arm);
+          const hand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 8), skinMat);
+          hand.position.y = -0.30; hand.castShadow = true; piv.add(hand);
+          return piv;
+        }
+        const leftArm = makeArm(-0.24); leftArm.name = "leftArm"; rig.add(leftArm);
+        const rightArm = makeArm(0.24); rightArm.name = "rightArm"; rig.add(rightArm);
+
+        // Head
+        const headG = new THREE.Group();
+        headG.name = "headG";
+        headG.position.y = 1.09;
+        rig.add(headG);
+
+        const skull = new THREE.Mesh(new THREE.SphereGeometry(0.25, 20, 16), skinMat);
+        skull.castShadow = true; headG.add(skull);
+
+        // Hair cap
+        const hair = new THREE.Mesh(
+          new THREE.SphereGeometry(0.262, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
+          hairMat
+        );
+        hair.rotation.x = -0.18;
+        hair.position.y = 0.03;
+        hair.castShadow = true;
+        headG.add(hair);
+
+        // Merah-Putih Headband
+        const bandW = new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.024, 8, 22), whiteMat);
+        bandW.rotation.x = Math.PI / 2 - 0.12; bandW.position.y = 0.08; headG.add(bandW);
+        const bandR = new THREE.Mesh(new THREE.TorusGeometry(0.257, 0.022, 8, 22), redMat);
+        bandR.rotation.x = Math.PI / 2 - 0.12; bandR.position.y = 0.115; headG.add(bandR);
+
+        // Eyes & Glossy Sparkles
+        [-0.085, 0.085].forEach(ex => {
+          const e = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), eyeMat);
+          e.position.set(ex, -0.01, 0.22); headG.add(e);
+          const sp = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 6), whiteMat);
+          sp.position.set(ex + 0.012, 0.005, 0.25); headG.add(sp);
+          const ck = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), cheekMat);
+          ck.scale.set(1.2, 0.65, 0.4);
+          ck.position.set(ex * 1.48, -0.07, 0.205); headG.add(ck);
+        });
+
+        // Cheerful smile
+        const smile = new THREE.Mesh(
+          new THREE.TorusGeometry(0.055, 0.014, 6, 12, Math.PI),
+          redMat
+        );
+        smile.rotation.z = Math.PI;
+        smile.position.set(0, -0.075, 0.23);
+        headG.add(smile);
+
+        g.userData.animMode = "idle"; // idle | hop | climb | slide
+        g.userData.rig = rig;
+        g.userData.leftArm = leftArm;
+        g.userData.rightArm = rightArm;
+        g.userData.leftLeg = leftLeg;
+        g.userData.rightLeg = rightLeg;
+        g.userData.headG = headG;
+
+        scene.add(g);
+        return g;
+      }
+
+      function resetCharacterPose(m) {
+        if (!m || !m.userData.rig) return;
+        const { rig, leftArm, rightArm, leftLeg, rightLeg } = m.userData;
+        rig.position.set(0, 0, 0);
+        rig.rotation.set(0, 0, 0);
+        rig.scale.set(1, 1, 1);
+        leftArm.rotation.set(0, 0, 0.14);
+        rightArm.rotation.set(0, 0, -0.14);
+        leftLeg.rotation.set(0, 0, 0);
+        rightLeg.rotation.set(0, 0, 0);
+      }
+
+      function rebuildPawns() {
+        pawnMeshes.forEach(m => scene.remove(m));
+        pawnMeshes.length = 0;
+        teams.forEach((t, i) => {
+          const m = createPawn3D(TEAM_THEMES[i].hex);
+          pawnMeshes.push(m);
+        });
+        syncPawnsInstant();
+      }
+
+      function getPawnOffset(teamIdx, tileNum) {
+        const group = teams.map((t, idx) => ({ idx, pos: t.pos })).filter(o => o.pos === tileNum);
+        const gi = group.findIndex(o => o.idx === teamIdx);
+        const map = [
+          [[0,0]],
+          [[-0.36,0],[0.36,0]],
+          [[-0.38,-0.25],[0.38,-0.25],[0,0.32]],
+          [[-0.38,-0.32],[0.38,-0.32],[-0.38,0.32],[0.38,0.32]]
+        ];
+        const off = (map[Math.max(0, group.length - 1)] || [[0,0]])[Math.max(0, gi)] || [0,0];
+        return new THREE.Vector3(off[0], 0, off[1]);
+      }
+
+      function syncPawnsInstant() {
+        teams.forEach((t, i) => {
+          const m = pawnMeshes[i];
+          if (!m) return;
+          const p = tilePos3D(t.pos).add(getPawnOffset(i, t.pos));
+          m.position.copy(p);
+          const ring = m.getObjectByName("activeRing");
+          if (ring) ring.visible = (i === turnIdx);
+        });
+      }
+
+      function focusCameraOn(vec3, radius = 12.2) {
+        camTarget.tx = vec3.x;
+        camTarget.ty = vec3.y + 0.4;
+        camTarget.tz = vec3.z;
+        camTarget.radius = radius;
+      }
+
+      // Smooth Resize & Render Loop
+      function handleResize() {
+        const w = window.innerWidth, h = window.innerHeight;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      }
+      window.addEventListener("resize", handleResize);
+      handleResize();
+
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const t = clock.getElapsedTime();
+        clouds.forEach(c => {
+          c.g.position.x = c.baseX + Math.sin(t * c.speed + c.phase) * 0.9;
+        });
+        pawnMeshes.forEach((m, i) => {
+          const ring = m.getObjectByName("activeRing");
+          const isAct = !!(ring && ring.visible);
+          if (isAct) {
+            const rs = 1 + Math.sin(t * 5) * 0.1;
+            ring.scale.set(rs, rs, 1);
+          }
+          if (m.userData.animMode === "idle" && m.userData.rig) {
+            const { rig, leftArm, rightArm, headG } = m.userData;
+            const phase = t * (isAct ? 4.8 : 2.6) + i * 1.3;
+            rig.position.y = isAct ? Math.abs(Math.sin(phase)) * 0.10 : Math.sin(phase) * 0.025;
+            leftArm.rotation.x = isAct ? Math.sin(phase) * 0.25 : 0;
+            rightArm.rotation.x = isAct ? -Math.sin(phase) * 0.25 : 0;
+            leftArm.rotation.z = isAct ? 0.28 : 0.14;
+            rightArm.rotation.z = isAct ? -0.28 : -0.14;
+            headG.rotation.z = Math.sin(phase * 0.5) * (isAct ? 0.07 : 0.03);
+          }
+        });
+        applyCamera();
+        renderer.render(scene, camera);
+      }
+      animate();
+
+      // ============================================================
+      // GAMEPLAY ANIMATIONS (Hop, Climb Ladder Rung-by-Rung, Slide Snake!)
+      // ============================================================
+      async function hopPawnTo(teamIdx, targetPos) {
+        const t = teams[teamIdx];
+        const m = pawnMeshes[teamIdx];
+        const { rig, leftArm, rightArm, leftLeg, rightLeg } = m.userData;
+        m.userData.animMode = "hop";
+        const dir = targetPos >= t.pos ? 1 : -1;
+        while (t.pos !== targetPos) {
+          const start = m.position.clone();
+          const nextNum = t.pos + dir;
+          const end = tilePos3D(nextNum).add(getPawnOffset(teamIdx, nextNum));
+          // Face walking direction!
+          const angle = Math.atan2(end.x - start.x, end.z - start.z);
+          m.rotation.y = angle;
+          focusCameraOn(end, 13.0);
+          sfxHop();
+          const dur = 310;
+          await new Promise(resolve => {
+            let t0 = null, done = false;
+            const finish = () => { if (!done) { done = true; resolve(); } };
+            const guard = setTimeout(finish, dur + 300);
+            function step(now) {
+              if (done) return;
+              if (t0 === null) t0 = now;
+              const u = Math.max(0, Math.min(1, (now - t0) / dur));
+              m.position.lerpVectors(start, end, u);
+              const arc = Math.sin(u * Math.PI);
+              m.position.y += arc * 1.15;
+              const stretch = 1 + (arc - 0.35) * 0.18;
+              rig.scale.set(1 / Math.sqrt(stretch), stretch, 1 / Math.sqrt(stretch));
+              leftArm.rotation.x  = -Math.sin(u * Math.PI) * 1.35;
+              rightArm.rotation.x = -Math.sin(u * Math.PI) * 1.35;
+              leftLeg.rotation.x  =  Math.sin(u * Math.PI) * 0.75;
+              rightLeg.rotation.x = -Math.sin(u * Math.PI) * 0.65;
+              rig.rotation.x = Math.sin(u * Math.PI) * 0.16;
+              if (u < 1) requestAnimationFrame(step);
+              else { clearTimeout(guard); finish(); }
+            }
+            requestAnimationFrame(step);
+          });
+          t.pos = nextNum;
+          renderScores();
+        }
+        m.rotation.y = 0; // face camera nicely when stopped
+        resetCharacterPose(m);
+        m.userData.animMode = "idle";
+        syncPawnsInstant();
+      }
+
+      async function climbLadder3D(teamIdx, fromNum, toNum) {
+        const m = pawnMeshes[teamIdx];
+        const lp = ladderPaths[fromNum];
+        if (!lp || !lp.curve) {
+          teams[teamIdx].pos = toNum; syncPawnsInstant(); return;
+        }
+        const { rig, leftArm, rightArm, leftLeg, rightLeg } = m.userData;
+        m.userData.animMode = "climb";
+        sfxLadder();
+        const dur = 1400;
+        let lastBeep = 0;
+        await new Promise(resolve => {
+          let t0 = null, done = false;
+          const finish = () => { if (!done) { done = true; resolve(); } };
+          const guard = setTimeout(finish, dur + 400);
+          function step(now) {
+            if (done) return;
+            try {
+              if (t0 === null) t0 = now;
+              const u = Math.max(0, Math.min(1, (now - t0) / dur));
+              const pt = lp.curve.getPoint(u);
+              const tan = lp.curve.getTangent(Math.min(0.999, Math.max(0.001, u)));
+              m.position.copy(pt);
+              m.rotation.y = Math.atan2(tan.x, tan.z);
+              const w = u * Math.PI * 12;
+              leftArm.rotation.x  = -2.1 + Math.sin(w) * 0.65;
+              rightArm.rotation.x = -2.1 - Math.sin(w) * 0.65;
+              leftLeg.rotation.x  =  Math.sin(w + Math.PI) * 0.85;
+              rightLeg.rotation.x = -Math.sin(w + Math.PI) * 0.85;
+              rig.rotation.z = Math.sin(w) * 0.12;
+              rig.rotation.x = 0.28;
+              focusCameraOn(pt, 10.6);
+              if (u - lastBeep > 0.15 && u < 0.95) { sfxRung(); lastBeep = u; }
+              if (u < 1) requestAnimationFrame(step);
+              else { clearTimeout(guard); finish(); }
+            } catch (err) {
+              clearTimeout(guard);
+              finish();
+            }
+          }
+          requestAnimationFrame(step);
+        });
+        m.rotation.y = 0;
+        resetCharacterPose(m);
+        m.userData.animMode = "idle";
+        teams[teamIdx].pos = toNum;
+        syncPawnsInstant();
+        renderScores();
+      }
+
+      async function slideSnake3D(teamIdx, headNum, tailNum) {
+        const m = pawnMeshes[teamIdx];
+        const sp = snakePaths[headNum];
+        if (!sp || !sp.curve) {
+          teams[teamIdx].pos = tailNum; syncPawnsInstant(); return;
+        }
+        const { rig, leftArm, rightArm, leftLeg, rightLeg } = m.userData;
+        m.userData.animMode = "slide";
+        sfxSnake();
+        const dur = 1250;
+        await new Promise(resolve => {
+          let t0 = null, done = false;
+          const finish = () => { if (!done) { done = true; resolve(); } };
+          const guard = setTimeout(finish, dur + 400);
+          function step(now) {
+            if (done) return;
+            try {
+              if (t0 === null) t0 = now;
+              const u = Math.max(0, Math.min(1, (now - t0) / dur));
+              const eased = Math.max(0, Math.min(1, u * u * (3 - 2 * u)));
+              const pt = sp.curve.getPoint(eased);
+              const tan = sp.curve.getTangent(Math.min(0.999, Math.max(0.001, eased)));
+              m.position.copy(pt);
+              m.rotation.y = Math.atan2(tan.x, tan.z);
+              const w = u * Math.PI * 10;
+              leftArm.rotation.x = -2.6;
+              rightArm.rotation.x = -2.6;
+              leftArm.rotation.z = 0.45 + Math.sin(w) * 0.25;
+              rightArm.rotation.z = -0.45 - Math.sin(w) * 0.25;
+              leftLeg.rotation.x = -0.45;
+              rightLeg.rotation.x = -0.45;
+              rig.rotation.x = -0.35;
+              rig.rotation.z = Math.sin(w * 0.8) * 0.22;
+              focusCameraOn(pt, 11.2);
+              if (u < 1) requestAnimationFrame(step);
+              else { clearTimeout(guard); finish(); }
+            } catch (err) {
+              clearTimeout(guard);
+              finish();
+            }
+          }
+          requestAnimationFrame(step);
+        });
+        m.rotation.y = 0;
+        resetCharacterPose(m);
+        m.userData.animMode = "idle";
+        teams[teamIdx].pos = tailNum;
+        syncPawnsInstant();
+        renderScores();
+      }
+
+      // --- UI HELPERS ---
+      function renderDice(val) {
+        const map = { 1:[4], 2:[0,8], 3:[0,4,8], 4:[0,2,6,8], 5:[0,2,4,6,8], 6:[0,2,3,5,6,8] };
+        diceFace.querySelectorAll(".pip").forEach((p, i) => p.classList.toggle("on", (map[val] || [4]).includes(i)));
+      }
+      function renderScores() {
+        scoreList.innerHTML = teams.map((t, i) => {
+          const th = TEAM_THEMES[i];
+          const active = i === turnIdx;
+          return `
+            <div class="flex items-center justify-between px-2 py-1.5 rounded-xl border-2 transition ${active ? `bg-white ${th.ring} shadow-sm` : "bg-slate-50/80 border-slate-200"}">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-6 h-6 rounded-full text-white font-display font-black text-[11px] flex items-center justify-center shrink-0" style="background:${th.css}">${th.short}</span>
+                <div class="min-w-0">
+                  <div class="font-display font-extrabold text-[11px] text-slate-900 truncate">${escapeHtml(t.name)}</div>
+                  <div class="text-[9px] font-bold text-slate-500">B ${t.correct} • S ${t.wrong}</div>
+                </div>
+              </div>
+              <div class="font-display font-black text-sm tabular-nums text-slate-900 pl-2">${t.pos}</div>
+            </div>
+          `;
+        }).join("");
+
+        const cur = teams[turnIdx];
+        if (cur) {
+          hudSub.textContent = `Giliran: ${cur.name} (Kotak ${cur.pos})`;
+          turnPill.className = `inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-display font-black border mb-1 truncate max-w-full ${TEAM_THEMES[turnIdx].pill}`;
+          turnPill.textContent = cur.name;
+        }
+      }
+
+      function nextQuestion() {
+        const pkg = getPkg(selectedPkgId);
+        if (!pkg || pkg.questions.length === 0) return null;
+        if (qPool.length === 0) qPool = shuffle(pkg.questions);
+        return qPool.pop();
+      }
+
+      async function handleRoll() {
+        if (busy || teams.length === 0) return;
+        ensureAudio();
+        busy = true; btnRoll.disabled = true;
+        diceFace.classList.add("dice-rolling");
+        statusMsg.textContent = `Mengocok dadu...`;
+
+        let rolled = 1;
+        for (let i = 0; i < 8; i++) {
+          rolled = 1 + Math.floor(Math.random() * 6);
+          renderDice(rolled); sfxDice(); await sleep(65);
+        }
+        diceFace.classList.remove("dice-rolling");
+        statusMsg.textContent = `Keluar ${rolled}! Maju ${rolled} kotak.`;
+
+        const curTeam = teams[turnIdx];
+        let dest = curTeam.pos + rolled;
+        if (dest > MAX_TILE) dest = MAX_TILE - (dest - MAX_TILE);
+        await hopPawnTo(turnIdx, dest);
+
+        if (curTeam.pos === MAX_TILE) { finishGame(turnIdx); return; }
+
+        if (LADDERS[curTeam.pos]) openQuiz("ladder", LADDERS[curTeam.pos]);
+        else if (SNAKES[curTeam.pos]) openQuiz("snake", SNAKES[curTeam.pos]);
+        else if (STARS.has(curTeam.pos)) openQuiz("star", Math.min(MAX_TILE, curTeam.pos + 1));
+        else if (everyTurnQuiz) openQuiz("normal", curTeam.pos);
+        else advanceTurn();
+      }
+
+      function openQuiz(type, target) {
+        const q = nextQuestion();
+        if (!q) { advanceTurn(); return; }
+        pendingQuizCtx = { type, target, question: q };
+        qzTeam.textContent = teams[turnIdx].name;
+
+        const meta = {
+          ladder: { badge: "🪜 TANTANGAN TANGGA!", bg: "bg-emerald-100 text-emerald-900 border-emerald-300", sub: `Jawab benar untuk naik tangga 3D ke kotak ${target}!` },
+          snake:  { badge: "🐍 BAHAYA ULAR!",      bg: "bg-rose-100 text-rose-900 border-rose-300",          sub: `Jawab benar agar selamat! Salah akan meluncur ke kotak ${target}.` },
+          star:   { badge: "⭐ KOTAK BINTANG!",    bg: "bg-amber-100 text-amber-900 border-amber-300",       sub: `Jawab benar untuk bonus maju +1 langkah!` },
+          normal: { badge: "❓ KUIS GILIRAN",      bg: "bg-sky-100 text-sky-900 border-sky-300",             sub: `Jawab pertanyaan untuk mempertahankan posisimu.` }
+        }[type];
+
+        qzBadge.className = `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-display font-black border ${meta.bg}`;
+        qzBadge.textContent = meta.badge;
+        qzSub.textContent = meta.sub;
+        qzText.textContent = q.q;
+        qzResult.classList.add("hidden");
+
+        const letters = ["A", "B", "C", "D"];
+        qzOptions.innerHTML = q.opts.map((opt, idx) => `
+          <button type="button" data-qopt="${idx}"
+                  class="qz-opt w-full p-3 rounded-2xl border-2 border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-400 flex items-center gap-3 text-left transition active:scale-[0.99]">
+            <span class="w-8 h-8 rounded-xl bg-slate-800 text-white font-display font-black text-sm flex items-center justify-center shrink-0">${letters[idx]}</span>
+            <span class="font-bold text-xs sm:text-sm text-slate-900 leading-snug">${escapeHtml(opt)}</span>
+          </button>
+        `).join("");
+        qzOptions.querySelectorAll(".qz-opt").forEach(btn => {
+          btn.addEventListener("click", () => handleQuizAnswer(Number(btn.dataset.qopt)));
+        });
+        quizModal.classList.remove("hidden");
+        startQuizTimer();
+      }
+
+      function stopQuizTimer() {
+        if (qzTimerHandle) { clearInterval(qzTimerHandle); qzTimerHandle = null; }
+      }
+      function updateQuizTimerUI() {
+        qzTimerText.textContent = Math.ceil(qzTimeLeft);
+        qzTimerBar.style.width = `${Math.max(0, (qzTimeLeft / QUIZ_TIMER_SEC) * 100)}%`;
+        qzTimerPill.className = qzTimeLeft <= 3
+          ? "inline-flex items-center gap-1 bg-rose-600 text-white px-2.5 py-0.5 rounded-full font-display font-black text-xs tabular-nums animate-pulse"
+          : "inline-flex items-center gap-1 bg-slate-900 text-white px-2.5 py-0.5 rounded-full font-display font-black text-xs tabular-nums";
+      }
+      function startQuizTimer() {
+        stopQuizTimer();
+        qzTimeLeft = QUIZ_TIMER_SEC;
+        qzPaused = false;
+        btnQzPause.textContent = "⏸ Jeda";
+        btnQzPause.classList.remove("hidden");
+        updateQuizTimerUI();
+        qzTimerHandle = setInterval(() => {
+          if (qzPaused || !pendingQuizCtx || pendingQuizCtx.answered) return;
+          qzTimeLeft = Math.max(0, qzTimeLeft - 0.1);
+          if (Math.abs(qzTimeLeft - Math.round(qzTimeLeft)) < 0.05 && qzTimeLeft > 0 && qzTimeLeft <= 3.1) {
+            sfxTick();
+          }
+          updateQuizTimerUI();
+          if (qzTimeLeft <= 0) {
+            stopQuizTimer();
+            handleQuizAnswer(-1); // timeout
+          }
+        }, 100);
+      }
+
+      function handleQuizAnswer(optIdx) {
+        if (!pendingQuizCtx || pendingQuizCtx.answered) return;
+        pendingQuizCtx.answered = true;
+        stopQuizTimer();
+        btnQzPause.classList.add("hidden");
+
+        const { type, target, question } = pendingQuizCtx;
+        const timedOut = optIdx === -1;
+        const isCorrect = !timedOut && optIdx === question.ans;
+        const curTeam = teams[turnIdx];
+        const letters = ["A", "B", "C", "D"];
+        if (isCorrect) { curTeam.correct++; sfxOk(); } else { curTeam.wrong++; sfxBad(); }
+
+        qzOptions.querySelectorAll(".qz-opt").forEach((b, idx) => {
+          b.disabled = true;
+          if (idx === question.ans) {
+            b.className = "qz-opt w-full p-3 rounded-2xl border-2 border-emerald-600 bg-emerald-500 text-white flex items-center gap-3 text-left";
+            b.querySelector("span").className = "w-8 h-8 rounded-xl bg-white/25 text-white font-display font-black text-sm flex items-center justify-center shrink-0";
+          } else if (idx === optIdx) {
+            b.className = "qz-opt w-full p-3 rounded-2xl border-2 border-rose-600 bg-rose-500 text-white flex items-center gap-3 text-left";
+            b.querySelector("span").className = "w-8 h-8 rounded-xl bg-white/25 text-white font-display font-black text-sm flex items-center justify-center shrink-0";
+          } else {
+            b.classList.add("opacity-50");
+          }
+        });
+
+        const backPos = Math.max(1, curTeam.pos - 1);
+        pendingQuizCtx.isCorrect = isCorrect;
+        pendingQuizCtx.timedOut = timedOut;
+        qzResult.classList.remove("hidden");
+        qzResult.className = `mt-4 p-3.5 rounded-2xl border-2 ${isCorrect ? "bg-emerald-50 border-emerald-200 text-emerald-950" : "bg-rose-50 border-rose-200 text-rose-950"}`;
+
+        let outcome;
+        if (isCorrect) {
+          outcome = type === "ladder" ? `Benar! Naik tangga ke kotak ${target}!`
+                  : type === "snake"  ? `Benar! Selamat dari ular!`
+                  : type === "star"   ? `Benar! Bonus +1 ke kotak ${target}!`
+                  : `Benar! Mantap!`;
+        } else if (type === "snake") {
+          outcome = timedOut ? `Waktu habis! Meluncur turun ular ke kotak ${target}!` : `Kurang tepat — meluncur turun ke kotak ${target}!`;
+        } else if (type === "ladder") {
+          const reason = timedOut ? "Waktu habis!" : "Kurang tepat —";
+          outcome = `${reason} batal naik, tetap di kotak ${curTeam.pos}.`;
+        } else {
+          const reason = timedOut ? "Waktu habis!" : "Kurang tepat —";
+          outcome = curTeam.pos > 1
+            ? `${reason} mundur 1 langkah ke kotak ${backPos}!`
+            : `${reason} tetap di kotak 1.`;
+        }
+        qzResultTitle.textContent = (isCorrect ? "🎉 " : (timedOut ? "⏰ " : "❌ ")) + outcome;
+        qzResultExp.textContent = question.exp || `Kunci: ${letters[question.ans]}. ${question.opts[question.ans]}`;
+        renderScores();
+      }
+
+      btnQzPause.addEventListener("click", () => {
+        qzPaused = !qzPaused;
+        btnQzPause.textContent = qzPaused ? "▶ Lanjut" : "⏸ Jeda";
+      });
+
+      btnQzContinue.addEventListener("click", async () => {
+        if (!pendingQuizCtx) return;
+        stopQuizTimer();
+        const { type, target, isCorrect } = pendingQuizCtx;
+        pendingQuizCtx = null;
+        quizModal.classList.add("hidden");
+
+        const curTeam = teams[turnIdx];
+        try {
+          if (type === "ladder" && isCorrect) {
+            statusMsg.textContent = `Naik tangga ke kotak ${target}!`;
+            await climbLadder3D(turnIdx, curTeam.pos, target);
+          } else if (type === "snake" && !isCorrect) {
+            statusMsg.textContent = `Meluncur ular ke kotak ${target}!`;
+            await slideSnake3D(turnIdx, curTeam.pos, target);
+          } else if (type === "star" && isCorrect) {
+            statusMsg.textContent = `Bonus maju ke kotak ${target}!`;
+            await hopPawnTo(turnIdx, target);
+          } else if (!isCorrect && type !== "ladder" && curTeam.pos > 1) {
+            const backPos = Math.max(1, curTeam.pos - 1);
+            statusMsg.textContent = `Mundur 1 langkah ke kotak ${backPos}!`;
+            await hopPawnTo(turnIdx, backPos);
+          }
+        } catch (err) {
+          const fallback = (!isCorrect && type !== "snake" && type !== "ladder") ? Math.max(1, curTeam.pos - 1) : (type === "ladder" && !isCorrect ? curTeam.pos : target);
+          curTeam.pos = fallback;
+          const m = pawnMeshes[turnIdx];
+          if (m) { resetCharacterPose(m); m.userData.animMode = "idle"; }
+          syncPawnsInstant();
+        }
+
+        if (curTeam.pos === MAX_TILE) { finishGame(turnIdx); return; }
+        advanceTurn();
+      });
+
+      function advanceTurn() {
+        turnIdx = (turnIdx + 1) % teams.length;
+        busy = false; btnRoll.disabled = false;
+        Object.assign(camTarget, camDefault);
+        syncPawnsInstant(); renderScores();
+        statusMsg.textContent = `Tap dadu untuk jalan!`;
+      }
+
+      function finishGame(winnerIdx) {
+        busy = true; btnRoll.disabled = true;
+        sfxWin();
+        if (typeof confetti === "function") confetti({ particleCount: 140, spread: 95, origin: { y: 0.55 } });
+        const ranked = teams.slice().sort((a, b) => b.pos - a.pos || b.correct - a.correct);
+        winnerTitle.textContent = `Juara: ${teams[winnerIdx].name}!`;
+        const medals = ["🥇", "🥈", "🥉", "🏅"];
+        podiumList.innerHTML = ranked.map((t, i) => `
+          <div class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl border-2 ${i === 0 ? "bg-amber-50 border-amber-300" : "bg-slate-50 border-slate-200"}">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xl">${medals[i] || "🏅"}</span>
+              <div>
+                <div class="font-display font-black text-sm text-slate-900">${escapeHtml(t.name)}</div>
+                <div class="text-[11px] font-bold text-slate-500">Benar ${t.correct} • Salah ${t.wrong}</div>
+              </div>
+            </div>
+            <div class="font-display font-black text-base tabular-nums text-slate-800">Kotak ${t.pos}</div>
+          </div>
+        `).join("");
+        winnerModal.classList.remove("hidden");
+      }
+
+      function startGame() {
+        ensureAudio();
+        if (bgmOn) startBgm();
+        const pkg = getPkg(selectedPkgId);
+        if (!pkg || pkg.questions.length === 0) { showToast("Paket soal masih kosong!"); return; }
+        everyTurnQuiz = chkEveryTurn.checked;
+        teams = Array.from({ length: teamCount }, (_, i) => ({
+          name: teamNames[i] || TEAM_THEMES[i].name, pos: 1, correct: 0, wrong: 0
+        }));
+        turnIdx = 0; qPool = shuffle(pkg.questions);
+        busy = false; btnRoll.disabled = false;
+        renderDice(1);
+        Object.assign(camTarget, camDefault);
+        statusMsg.textContent = `Tap dadu untuk jalan!`;
+        menuModal.classList.add("hidden"); winnerModal.classList.add("hidden"); quizModal.classList.add("hidden");
+        rebuildPawns(); renderScores();
+      }
+
+      // --- MENU & BANK SOAL ---
+      function renderMenuTeamControls() {
+        document.querySelectorAll(".tc-btn").forEach(btn => {
+          const n = Number(btn.dataset.tc);
+          btn.className = n === teamCount
+            ? "tc-btn h-10 rounded-xl font-display font-extrabold text-sm border-2 bg-emerald-600 text-white border-emerald-600 shadow transition"
+            : "tc-btn h-10 rounded-xl font-display font-extrabold text-sm border-2 bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 transition";
+        });
+        teamInputsGrid.innerHTML = "";
+        for (let i = 0; i < teamCount; i++) {
+          const div = document.createElement("div");
+          div.innerHTML = `
+            <label class="block text-[10px] font-extrabold uppercase text-slate-500 mb-0.5">Tim ${i + 1}</label>
+            <input type="text" maxlength="16" data-tidx="${i}" value="${escapeHtml(teamNames[i])}"
+                   class="tn-inp w-full h-9 px-3 rounded-xl border-2 border-slate-200 bg-slate-50 font-extrabold text-xs text-slate-800 focus:outline-none focus:border-emerald-500" />
+          `;
+          teamInputsGrid.appendChild(div);
+        }
+        teamInputsGrid.querySelectorAll(".tn-inp").forEach(inp => {
+          inp.addEventListener("input", () => {
+            const idx = Number(inp.dataset.tidx);
+            teamNames[idx] = inp.value.trim() || TEAM_THEMES[idx].name;
+          });
+        });
+      }
+
+      function populatePackageSelects() {
+        if (!packages.some(p => p.id === selectedPkgId)) selectedPkgId = packages[0].id;
+        [menuPackageSelect, bankPkgSelect].forEach(sel => {
+          sel.innerHTML = packages.map(p =>
+            `<option value="${escapeHtml(p.id)}" ${p.id === selectedPkgId ? "selected" : ""}>${escapeHtml(p.name)} (${p.questions.length} soal)</option>`
+          ).join("");
+        });
+      }
+
+      function showBankMsg(msg, isErr = false) {
+        bankMsg.textContent = msg;
+        bankMsg.className = `px-5 py-1.5 text-xs font-extrabold border-b shrink-0 ${isErr ? "text-rose-700 bg-rose-50 border-rose-200" : "text-emerald-700 bg-emerald-50 border-emerald-200"}`;
+        bankMsg.classList.remove("hidden");
+        clearTimeout(showBankMsg._h); showBankMsg._h = setTimeout(() => bankMsg.classList.add("hidden"), 2500);
+      }
+      function askConfirm(text, onYes) {
+        pendingConfirm = onYes; bankConfirmText.textContent = text; bankConfirmBar.classList.remove("hidden");
+      }
+      function clearQForm() {
+        editingQIdx = -1; formTitle.textContent = "Tambah Soal Baru"; btnCancelEdit.classList.add("hidden");
+        questionForm.reset(); ansSelect.value = "0";
+      }
+      function renderBankList() {
+        const pkg = getPkg(bankPkgSelect.value || selectedPkgId);
+        if (!pkg) return;
+        bankCountLabel.textContent = `${pkg.questions.length} Soal di "${pkg.name}"`;
+        const letters = ["A", "B", "C", "D"];
+        if (pkg.questions.length === 0) {
+          bankList.innerHTML = `<div class="p-4 text-center text-xs font-bold text-slate-400 border-2 border-dashed border-slate-200 rounded-2xl">Belum ada soal di paket ini.</div>`;
+          return;
+        }
+        bankList.innerHTML = pkg.questions.map((item, idx) => `
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-slate-900 leading-snug">#${idx + 1}. ${escapeHtml(item.q)}</div>
+              <div class="text-[11px] font-semibold text-emerald-700 mt-1">Kunci ${letters[item.ans]}: ${escapeHtml(item.opts[item.ans] || "")}</div>
+            </div>
+            <div class="flex flex-col gap-1 shrink-0">
+              <button type="button" data-editq="${idx}" class="px-2 py-1 rounded-lg bg-white border border-slate-300 text-[10px] font-extrabold hover:bg-sky-50">Edit</button>
+              <button type="button" data-delq="${idx}" class="px-2 py-1 rounded-lg bg-white border border-rose-200 text-rose-600 text-[10px] font-extrabold hover:bg-rose-50">Hapus</button>
+            </div>
+          </div>
+        `).join("");
+        bankList.querySelectorAll("[data-editq]").forEach(b => {
+          b.addEventListener("click", () => {
+            const idx = Number(b.dataset.editq), item = pkg.questions[idx];
+            editingQIdx = idx; formTitle.textContent = `Edit Soal #${idx + 1}`; btnCancelEdit.classList.remove("hidden");
+            qTextInput.value = item.q || "";
+            optAInput.value = item.opts[0] || ""; optBInput.value = item.opts[1] || "";
+            optCInput.value = item.opts[2] || ""; optDInput.value = item.opts[3] || "";
+            ansSelect.value = String(item.ans ?? 0); expInput.value = item.exp || "";
+          });
+        });
+        bankList.querySelectorAll("[data-delq]").forEach(b => {
+          b.addEventListener("click", () => {
+            const idx = Number(b.dataset.delq);
+            askConfirm(`Hapus soal #${idx + 1}?`, () => {
+              pkg.questions.splice(idx, 1); savePackages(); populatePackageSelects(); renderBankList(); showBankMsg("Soal dihapus.");
+            });
+          });
+        });
+      }
+      function openBankModal() {
+        populatePackageSelects(); bankPkgSelect.value = selectedPkgId;
+        clearQForm(); bankConfirmBar.classList.add("hidden"); newPkgBar.classList.add("hidden");
+        renderBankList(); bankModal.classList.remove("hidden");
+      }
+
+      // --- WIRE EVENTS ---
+      $("btnZoomIn").addEventListener("click", () => { camTarget.radius = Math.max(7.5, camTarget.radius - 2.4); });
+      $("btnZoomOut").addEventListener("click", () => { camTarget.radius = Math.min(28, camTarget.radius + 2.4); });
+      $("btnCamReset").addEventListener("click", () => { Object.assign(camTarget, camDefault); });
+
+      document.querySelectorAll(".tc-btn").forEach(b => {
+        b.addEventListener("click", () => { teamCount = Number(b.dataset.tc); renderMenuTeamControls(); });
+      });
+      menuPackageSelect.addEventListener("change", () => { selectedPkgId = menuPackageSelect.value; });
+      $("btnStartGame").addEventListener("click", startGame);
+      btnRoll.addEventListener("click", handleRoll);
+      $("btnPlayAgain").addEventListener("click", startGame);
+      $("btnWinMenu").addEventListener("click", () => { winnerModal.classList.add("hidden"); populatePackageSelects(); menuModal.classList.remove("hidden"); });
+      $("btnHome").addEventListener("click", () => { stopQuizTimer(); populatePackageSelects(); renderMenuTeamControls(); menuModal.classList.remove("hidden"); });
+      $("btnMenuBank").addEventListener("click", openBankModal);
+      $("btnOpenBank").addEventListener("click", openBankModal);
+      $("btnCloseBank").addEventListener("click", () => bankModal.classList.add("hidden"));
+
+      $("btnBgm").addEventListener("click", () => {
+        bgmOn = !bgmOn; $("btnBgm").textContent = bgmOn ? "🎵" : "🔕"; $("btnBgm").classList.toggle("opacity-50", !bgmOn);
+        if (bgmOn) startBgm(); else stopBgm();
+      });
+      $("btnSfx").addEventListener("click", () => {
+        sfxOn = !sfxOn; $("btnSfx").textContent = sfxOn ? "🔊" : "🔇"; $("btnSfx").classList.toggle("opacity-50", !sfxOn);
+      });
+      $("btnFullscreen").addEventListener("click", () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+        else document.exitFullscreen?.().catch(() => {});
+      });
+
+      bankPkgSelect.addEventListener("change", () => { selectedPkgId = bankPkgSelect.value; menuPackageSelect.value = selectedPkgId; clearQForm(); renderBankList(); });
+      $("btnAddPkg").addEventListener("click", () => { newPkgName.value = ""; newPkgBar.classList.remove("hidden"); newPkgName.focus(); });
+      $("btnCancelNewPkg").addEventListener("click", () => newPkgBar.classList.add("hidden"));
+      $("btnSaveNewPkg").addEventListener("click", () => {
+        const name = newPkgName.value.trim(); if (!name) return;
+        const id = "pkg_" + Date.now(); packages.push({ id, name, questions: [] }); selectedPkgId = id;
+        savePackages(); populatePackageSelects(); bankPkgSelect.value = id; newPkgBar.classList.add("hidden");
+        renderBankList(); showBankMsg(`Paket "${name}" ditambahkan.`);
+      });
+      $("btnDelPkg").addEventListener("click", () => {
+        if (packages.length <= 1) { showBankMsg("Minimal harus tersisa 1 paket.", true); return; }
+        const pkg = getPkg(bankPkgSelect.value);
+        askConfirm(`Hapus paket "${pkg.name}"?`, () => {
+          packages = packages.filter(p => p.id !== pkg.id); selectedPkgId = packages[0].id;
+          savePackages(); populatePackageSelects(); renderBankList(); showBankMsg("Paket dihapus.");
+        });
+      });
+      $("btnConfirmYes").addEventListener("click", () => { bankConfirmBar.classList.add("hidden"); if (pendingConfirm) { const fn = pendingConfirm; pendingConfirm = null; fn(); } });
+      $("btnConfirmNo").addEventListener("click", () => { pendingConfirm = null; bankConfirmBar.classList.add("hidden"); });
+      $("btnResetBank").addEventListener("click", () => {
+        askConfirm("Reset semua paket soal ke default?", () => {
+          packages = clone(DEFAULT_PACKAGES); selectedPkgId = packages[0].id;
+          savePackages(); populatePackageSelects(); clearQForm(); renderBankList(); showBankMsg("Bank soal direset.");
+        });
+      });
+      $("btnExportJson").addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(packages, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a"); a.href = url; a.download = "bank_soal_ular_tangga_ppkn.json"; a.click();
+        URL.revokeObjectURL(url); showBankMsg("Export JSON berhasil!");
+      });
+      $("importJsonFile").addEventListener("change", (e) => {
+        const file = e.target.files?.[0]; if (!file) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try {
+            const p = JSON.parse(String(r.result));
+            if (!Array.isArray(p) || p.length === 0 || !p[0].questions) { showBankMsg("Format JSON tidak valid!", true); return; }
+            packages = p; selectedPkgId = packages[0].id;
+            savePackages(); populatePackageSelects(); renderBankList(); showBankMsg("Import JSON berhasil!");
+          } catch (err) { showBankMsg("Gagal membaca file JSON!", true); }
+          e.target.value = "";
+        };
+        r.readAsText(file);
+      });
+      btnCancelEdit.addEventListener("click", clearQForm);
+      questionForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const pkg = getPkg(bankPkgSelect.value); if (!pkg) return;
+        const entry = {
+          q: qTextInput.value.trim(),
+          opts: [optAInput.value.trim(), optBInput.value.trim(), optCInput.value.trim(), optDInput.value.trim()],
+          ans: Number(ansSelect.value), exp: expInput.value.trim()
+        };
+        if (!entry.q || entry.opts.some(o => !o)) { showBankMsg("Lengkapi pertanyaan dan 4 pilihan!", true); return; }
+        if (editingQIdx >= 0) { pkg.questions[editingQIdx] = entry; showBankMsg("Soal diperbarui."); }
+        else { pkg.questions.push(entry); showBankMsg("Soal ditambahkan."); }
+        savePackages(); populatePackageSelects(); clearQForm(); renderBankList();
+      });
+
+      // --- INIT ---
+      populatePackageSelects();
+      renderMenuTeamControls();
+      renderDice(1);
+    })();
+  </script>
+</body>
+</html>
